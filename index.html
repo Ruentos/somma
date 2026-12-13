@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Somma</title>
+<meta name="claude:search" content="Somma est un jeu de réflexion avec des chiffres : on fait glisser des tuiles numérotées les unes sur les autres pour les additionner, jusqu'à ce que chaque tuile vaille exactement la cible. Défi quotidien et parties libres en 4×4, 5×5 ou 6×6, sur un plateau aux tons crème, ambre et vert canard. Casse-tête de fusion de nombres, jeu de calcul mental.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F6F1E7">
+<meta name="description" content="Somma : fusionne les chiffres jusqu'à ce que chaque tuile atteigne la cible.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Somma">
+<style>
+  :root {
+    --bg: #F6F1E7;
+    --card: #FFFDF8;
+    --ink: #1F2A37;
+    --muted: #6B7280;
+    --line: #E6DFD0;
+    --accent: #0F766E;
+    --accent-soft: #CCEDE9;
+    --warn: #B45309;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+    overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  header {
+    width: 100%; max-width: 460px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 0 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 9px; background: var(--accent);
+    color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 18px;
+  }
+  .icon-btn {
+    background: transparent; border: 1px solid var(--line); border-radius: 10px;
+    width: 40px; height: 40px; display: grid; place-items: center; font-size: 18px;
+  }
+
+  .tabs {
+    width: 100%; max-width: 460px; display: flex; gap: 6px;
+    background: #EDE6D7; padding: 4px; border-radius: 12px; margin: 6px 0 12px;
+  }
+  .tabs button {
+    flex: 1; border: 0; background: transparent; padding: 9px 0; border-radius: 9px;
+    font-weight: 600; color: var(--muted);
+  }
+  .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .status {
+    width: 100%; max-width: 460px; display: flex; justify-content: space-between; align-items: end;
+    margin-bottom: 10px;
+  }
+  .goal { font-size: 15px; color: var(--muted); }
+  .goal b { display: block; font-size: 30px; color: var(--ink); line-height: 1.1; }
+  .goal b span { color: var(--accent); }
+  .stats { text-align: right; font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .stats strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .board-wrap { width: 100%; max-width: 460px; }
+  .board {
+    position: relative; width: 100%; aspect-ratio: 1;
+    background: #E9E1D0; border-radius: 18px; padding: 6px;
+    touch-action: none; container-type: inline-size;
+  }
+  .cell {
+    position: absolute; border-radius: var(--radius); background: rgba(255,255,255,.35);
+  }
+  .tile {
+    position: absolute; border-radius: var(--radius);
+    display: grid; place-items: center;
+    font-weight: 800; font-variant-numeric: tabular-nums;
+    transition: left .16s ease, top .16s ease, transform .16s ease, background-color .2s;
+    box-shadow: 0 2px 0 rgba(0,0,0,.12);
+    will-change: left, top, transform;
+  }
+  .tile .frac {
+    position: absolute; left: 8%; right: 8%; bottom: 9%; height: 5%;
+    border-radius: 99px; background: rgba(0,0,0,.12); overflow: hidden;
+  }
+  .tile .frac i { display: block; height: 100%; background: currentColor; opacity: .55; }
+  .tile.sel { transform: scale(1.07); outline: 3px solid var(--ink); outline-offset: -3px; }
+  .tile.pop { animation: pop .22s ease; }
+  .tile.done { box-shadow: 0 2px 0 rgba(0,0,0,.18), inset 0 0 0 3px rgba(255,255,255,.55); }
+  .tile.shake { animation: shake .28s ease; }
+  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.16)} 100%{transform:scale(1)} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6%)} 75%{transform:translateX(6%)} }
+
+  .hint { text-align: center; color: var(--muted); font-size: 14px; min-height: 22px; margin: 12px 0 6px; }
+  .hint.warn { color: var(--warn); font-weight: 600; }
+
+  .controls { display: flex; gap: 10px; width: 100%; max-width: 460px; margin-top: 4px; }
+  .controls button {
+    flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 0; font-weight: 600;
+  }
+  .controls button:disabled { opacity: .4; }
+  .sizes { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
+  .sizes button {
+    border: 1px solid var(--line); background: transparent; border-radius: 99px;
+    padding: 6px 14px; font-size: 14px; color: var(--muted);
+  }
+  .sizes button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  dialog {
+    border: 0; border-radius: 20px; padding: 26px 22px 20px; width: min(92vw, 380px);
+    background: var(--card); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25);
+  }
+  dialog::backdrop { background: rgba(31,42,55,.45); }
+  dialog h2 { margin: 0 0 6px; font-size: 22px; }
+  dialog p { margin: 8px 0; color: #374151; line-height: 1.5; font-size: 15px; }
+  .big-stats { display: flex; gap: 8px; margin: 16px 0; }
+  .big-stats div { flex: 1; background: var(--bg); border-radius: 12px; padding: 10px 4px; text-align: center; }
+  .big-stats b { display: block; font-size: 22px; }
+  .big-stats small { color: var(--muted); font-size: 12px; }
+  .dlg-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .dlg-actions button { flex: 1; border-radius: 12px; padding: 12px 0; font-weight: 700; border: 1px solid var(--line); background: var(--card); }
+  .dlg-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .demo { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0; font-weight: 800; }
+  .demo span { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 14px;
+    opacity: 0; transition: .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">Σ</div><h1>Somma</h1></div>
+    <button class="icon-btn" id="helpBtn" aria-label="Règles">?</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button id="tabDaily" class="on" role="tab">Défi du jour</button>
+    <button id="tabFree" role="tab">Partie libre</button>
+  </nav>
+
+  <section class="status">
+    <div class="goal">Chaque tuile doit valoir<b><span id="target">10</span></b></div>
+    <div class="stats">
+      <div>Temps <strong id="time">0:00</strong></div>
+      <div>Tuiles <strong id="left">0</strong></div>
+    </div>
+  </section>
+
+  <div class="board-wrap"><div class="board" id="board" aria-label="Plateau"></div></div>
+  <div class="hint" id="hint">Glisse une tuile vers sa voisine pour les additionner.</div>
+
+  <div class="controls">
+    <button id="undoBtn">↶ Annuler</button>
+    <button id="resetBtn">⟲ Repartir</button>
+    <button id="newBtn" hidden>＋ Nouvelle</button>
+  </div>
+  <div class="sizes" id="sizes" hidden>
+    <button data-size="4">4×4</button>
+    <button data-size="5" class="on">5×5</button>
+    <button data-size="6">6×6</button>
+  </div>
+
+  <dialog id="helpDlg">
+    <h2>Comment jouer</h2>
+    <p>Fais <b>glisser</b> une tuile vers une autre (ou touche-les l'une après l'autre) : elles fusionnent et leurs chiffres s'<b>additionnent</b>.</p>
+    <div class="demo"><span style="background:#FDE7C7">3</span>+<span style="background:#FBD38D">4</span>→<span style="background:#F6AD55">7</span></div>
+    <p>On fusionne avec la tuile la plus proche dans une direction, même s'il y a des cases vides entre les deux.</p>
+    <p>Le total ne peut jamais <b>dépasser la cible</b>. Tu gagnes quand <b>toutes</b> les tuiles valent exactement la cible.</p>
+    <p>Un nouveau défi chaque jour, le même pour tout le monde.</p>
+    <div class="dlg-actions"><button class="primary" id="helpOk">C'est parti</button></div>
+  </dialog>
+
+  <dialog id="winDlg">
+    <h2 id="winTitle">Bravo !</h2>
+    <p id="winText"></p>
+    <div class="big-stats">
+      <div><b id="wTime">0:00</b><small>temps</small></div>
+      <div><b id="wUndo">0</b><small>annulations</small></div>
+      <div><b id="wStreak">0</b><small>jours d'affilée</small></div>
+    </div>
+    <div class="dlg-actions">
+      <button id="shareBtn">Partager</button>
+      <button class="primary" id="winOk">Continuer</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Utilities ----------
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const shuffle = (arr, rng) => {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const EPOCH = Date.UTC(2026, 0, 1);
+  function todayNumber() {
+    const d = new Date();
+    return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 86400000) + 1;
+  }
+  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+  // ---------- Puzzle generation ----------
+  // The grid is split into connected groups; the numbers of each group add up to the target.
+  // Folding each group along its spanning tree always solves it, so every puzzle is winnable.
+  function generate(size, target, rng) {
+    const n = size * size;
+    const region = new Array(n).fill(-1);
+    const groups = [];
+    const neigh = i => {
+      const x = i % size, y = (i / size) | 0, out = [];
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < size && ny < size) out.push(ny * size + nx);
+      }
+      return out;
+    };
+    const maxGroup = Math.min(5, target - 1);
+    for (const start of shuffle([...Array(n).keys()], rng)) {
+      if (region[start] !== -1) continue;
+      const want = 2 + Math.floor(rng() * (maxGroup - 1));
+      const g = [start]; region[start] = groups.length;
+      let frontier = neigh(start).filter(j => region[j] === -1);
+      while (g.length < want && frontier.length) {
+        const pick = frontier[Math.floor(rng() * frontier.length)];
+        region[pick] = groups.length; g.push(pick);
+        frontier = [...new Set(g.flatMap(neigh))].filter(j => region[j] === -1);
+      }
+      groups.push(g);
+    }
+    // Lone cells join a neighbouring group so no tile starts already finished.
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi];
+      if (g.length !== 1) continue;
+      const opts = neigh(g[0]).map(j => region[j]).filter(r => r !== gi && groups[r].length < target);
+      if (!opts.length) continue;
+      const r = opts[Math.floor(rng() * opts.length)];
+      groups[r].push(g[0]); region[g[0]] = r; groups[gi] = [];
+    }
+    const values = new Array(n).fill(0);
+    for (const g of groups) {
+      if (!g.length) continue;
+      const cuts = shuffle([...Array(target - 1).keys()].map(k => k + 1), rng).slice(0, g.length - 1).sort((a, b) => a - b);
+      const parts = [];
+      let prev = 0;
+      for (const c of cuts) { parts.push(c - prev); prev = c; }
+      parts.push(target - prev);
+      shuffle(parts, rng);
+      g.forEach((cell, k) => values[cell] = parts[k]);
+    }
+    values.groups = groups.filter(g => g.length);
+    return values;
+  }
+
+  // ---------- State ----------
+  const SAVE_KEY = 'somma.v1';
+  const store = (() => {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; }
+  })();
+  store.daily ??= {};      // dayNumber -> { time, undos }
+  store.streak ??= 0;
+  store.lastDay ??= 0;
+  store.size ??= 5;
+  store.seenHelp ??= false;
+  const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(store)); } catch {} };
+
+  const DAILY = { size: 5, targets: [10, 12, 10, 15, 10, 12, 14] };
+  const FREE_TARGET = { 4: 10, 5: 12, 6: 15 };
+
+  let mode = 'daily';
+  let size, target, initial, grid, history, tilesEl, nextId;
+  let undos = 0, startTs = 0, elapsed = 0, timer = null, finished = false, selected = -1;
+  const day = todayNumber();
+
+  const $ = id => document.getElementById(id);
+  const boardEl = $('board');
+
+  function newGame(values, sz, tgt) {
+    size = sz; target = tgt; initial = values.slice();
+    nextId = 0;
+    grid = values.map(v => ({ v, id: nextId++ }));
+    history = []; undos = 0; finished = false; selected = -1;
+    elapsed = 0; startTs = 0; stopTimer();
+    buildBoard();
+    render(true);
+    setHint('Glisse une tuile vers sa voisine pour les additionner.');
+  }
+
+  function startDaily() {
+    mode = 'daily';
+    const rng = mulberry32(day * 7919 + 17);
+    const tgt = DAILY.targets[day % DAILY.targets.length];
+    newGame(generate(DAILY.size, tgt, rng), DAILY.size, tgt);
+    const done = store.daily[day];
+    if (done) setHint(`Défi n°${day} déjà réussi en ${fmt(done.time)}. Tu peux le rejouer.`);
+  }
+  function startFree() {
+    mode = 'free';
+    const sz = store.size;
+    const tgt = FREE_TARGET[sz];
+    const rng = mulberry32((Math.random() * 2 ** 31) | 0);
+    newGame(generate(sz, tgt, rng), sz, tgt);
+  }
+
+  // ---------- Rendering ----------
+  const GAP = 1.6; // percent
+  function geom(i) {
+    const x = i % size, y = (i / size) | 0;
+    const cellPct = (100 - GAP * (size - 1)) / size;
+    return { left: x * (cellPct + GAP), top: y * (cellPct + GAP), w: cellPct };
+  }
+  function buildBoard() {
+    boardEl.innerHTML = '';
+    const inner = document.createElement('div');
+    inner.style.cssText = 'position:absolute;inset:6px;';
+    inner.id = 'inner';
+    for (let i = 0; i < size * size; i++) {
+      const c = document.createElement('div'); c.className = 'cell';
+      const g = geom(i);
+      Object.assign(c.style, { left: g.left + '%', top: g.top + '%', width: g.w + '%', height: g.w + '%' });
+      inner.appendChild(c);
+    }
+    boardEl.appendChild(inner);
+    tilesEl = new Map();
+    $('target').textContent = target;
+  }
+
+  function tileColors(v) {
+    const t = Math.min(1, v / target);
+    if (v === target) return { bg: '#0F766E', fg: '#FFFFFF' };
+    // Cream -> amber -> coral as the tile approaches the target.
+    const stops = [[253, 240, 214], [251, 211, 141], [246, 173, 85], [234, 120, 80]];
+    const p = t * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(p)), f = p - k;
+    const c = stops[k].map((a, j) => Math.round(a + (stops[k + 1][j] - a) * f));
+    return { bg: `rgb(${c})`, fg: t > 0.7 ? '#FFFFFF' : '#3B2A14' };
+  }
+
+  function render(instant) {
+    const inner = $('inner');
+    const alive = new Set();
+    grid.forEach((cell, i) => {
+      if (!cell) return;
+      alive.add(cell.id);
+      let el = tilesEl.get(cell.id);
+      const g = geom(i);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'tile';
+        el.innerHTML = '<span class="num"></span><div class="frac"><i></i></div>';
+        el.dataset.id = cell.id;
+        inner.appendChild(el); tilesEl.set(cell.id, el);
+        if (instant) el.style.transition = 'none';
+      }
+      Object.assign(el.style, { left: g.left + '%', top: g.top + '%', width: g.w + '%', height: g.w + '%' });
+      el.style.fontSize = (g.w * 0.42) + "cqw";
+      const col = tileColors(cell.v);
+      el.style.backgroundColor = col.bg; el.style.color = col.fg;
+      el.querySelector('.num').textContent = cell.v;
+      el.querySelector('.frac').style.display = cell.v === target ? 'none' : '';
+      el.querySelector('.frac i').style.width = (cell.v / target * 100) + '%';
+      el.classList.toggle('done', cell.v === target);
+      el.classList.toggle('sel', i === selected);
+      el.dataset.idx = i;
+      if (instant) requestAnimationFrame(() => el.style.transition = '');
+    });
+    for (const [id, el] of tilesEl) {
+      if (!alive.has(id)) { el.remove(); tilesEl.delete(id); }
+    }
+    $('left').textContent = grid.filter(c => c && c.v !== target).length;
+    $('undoBtn').disabled = !history.length || finished;
+  }
+
+  // ---------- Moves ----------
+  // Partner = nearest tile from `from` in direction d, skipping empty cells.
+  function partnerInDir(from, d) {
+    let x = from % size, y = (from / size) | 0;
+    for (;;) {
+      x += DIRS[d][0]; y += DIRS[d][1];
+      if (x < 0 || y < 0 || x >= size || y >= size) return -1;
+      const j = y * size + x;
+      if (grid[j]) return j;
+    }
+  }
+  function partnerDirection(a, b) {
+    for (let d = 0; d < 4; d++) if (partnerInDir(a, d) === b) return d;
+    return -1;
+  }
+  function canMerge(a, b) {
+    return grid[a] && grid[b] && grid[a].v + grid[b].v <= target;
+  }
+  function anyMove() {
+    for (let i = 0; i < grid.length; i++) {
+      if (!grid[i] || grid[i].v === target) continue;
+      for (let d = 0; d < 4; d++) {
+        const j = partnerInDir(i, d);
+        if (j >= 0 && canMerge(i, j)) return true;
+      }
+    }
+    return false;
+  }
+
+  function tryMerge(a, b) {
+    if (finished || a < 0 || b < 0 || a === b) return;
+    if (!canMerge(a, b)) {
+      const sum = grid[a].v + grid[b].v;
+      setHint(`${grid[a].v} + ${grid[b].v} = ${sum}, ça dépasse ${target}.`, true);
+      shake(a); shake(b);
+      return;
+    }
+    if (!startTs) startTimer();
+    history.push(grid.map(c => c && { ...c }));
+    const src = grid[a], dst = grid[b];
+    // Slide the source onto the destination, then remove it.
+    const srcEl = tilesEl.get(src.id);
+    const g = geom(b);
+    srcEl.style.zIndex = 2;
+    Object.assign(srcEl.style, { left: g.left + '%', top: g.top + '%' });
+    grid[b] = { v: src.v + dst.v, id: dst.id };
+    grid[a] = null;
+    selected = -1;
+    setTimeout(() => {
+      srcEl.remove(); tilesEl.delete(src.id);
+      render();
+      const de = tilesEl.get(dst.id);
+      if (de) { de.classList.remove('pop'); void de.offsetWidth; de.classList.add('pop'); }
+      vibrate(12);
+      afterMove();
+    }, 150);
+  }
+
+  function afterMove() {
+    if (grid.every(c => !c || c.v === target)) return win();
+    if (!anyMove()) setHint('Plus aucun coup possible. Annule ou recommence.', true);
+    else setHint(' ');
+  }
+
+  function undo() {
+    if (!history.length || finished) return;
+    grid = history.pop(); undos++; selected = -1;
+    render(); setHint(' ');
+  }
+  function reset() {
+    if (finished && mode === 'daily') { startDaily(); return; }
+    history = []; selected = -1; finished = false;
+    grid = initial.map(v => ({ v, id: nextId++ }));
+    render(true);
+    setHint('Plateau remis à zéro.');
+  }
+
+  // ---------- Win ----------
+  function win() {
+    finished = true; stopTimer(); render(); vibrate([20, 40, 20]);
+    const secs = elapsed;
+    let streakNote = '';
+    if (mode === 'daily') {
+      const first = !store.daily[day];
+      if (first) {
+        store.daily[day] = { time: secs, undos };
+        store.streak = store.lastDay === day - 1 ? store.streak + 1 : 1;
+        store.lastDay = day; save();
+      }
+      $('winTitle').textContent = `Défi n°${day} réussi !`;
+      $('winText').textContent = first ? 'Reviens demain pour un nouveau plateau.' : 'Tu l\'avais déjà réussi aujourd\'hui, ce temps ne compte pas pour la série.';
+      streakNote = store.streak;
+    } else {
+      $('winTitle').textContent = 'Plateau terminé !';
+      $('winText').textContent = `${size}×${size}, cible ${target}.`;
+      streakNote = store.lastDay === day || store.lastDay === day - 1 ? store.streak : 0;
+    }
+    $('wTime').textContent = fmt(secs);
+    $('wUndo').textContent = undos;
+    $('wStreak').textContent = streakNote;
+    setHint(mode === 'daily' ? 'Bien joué ! Nouveau défi demain.' : 'Bien joué ! Lance une nouvelle partie.');
+    setTimeout(() => $('winDlg').showModal(), 450);
+  }
+
+  function shareText() {
+    const label = mode === 'daily' ? `Somma n°${day}` : `Somma ${size}×${size}`;
+    const flawless = undos === 0 ? ' sans annuler' : ` · ${undos} annulation${undos > 1 ? 's' : ''}`;
+    const row = '🟩'.repeat(Math.min(8, Math.round(initial.length / size)));
+    return `${label} · cible ${target}\n⏱ ${fmt(elapsed)}${flawless}\n${row}`;
+  }
+  async function share() {
+    const text = shareText();
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast('Résultat copié'); }
+    catch { toast('Partage impossible'); }
+  }
+
+  // ---------- Timer / UI helpers ----------
+  function startTimer() {
+    startTs = Date.now() - elapsed * 1000;
+    timer = setInterval(tick, 250); tick();
+  }
+  function tick() { elapsed = Math.floor((Date.now() - startTs) / 1000); $('time').textContent = fmt(elapsed); }
+  function stopTimer() { clearInterval(timer); timer = null; $('time').textContent = fmt(elapsed); }
+  function setHint(t, warn) { const h = $('hint'); h.textContent = t; h.classList.toggle('warn', !!warn); }
+  function shake(i) {
+    const el = grid[i] && tilesEl.get(grid[i].id); if (!el) return;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  }
+  function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
+  let toastT;
+  function toast(t) {
+    const el = $('toast'); el.textContent = t; el.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  // ---------- Input: swipe or tap-tap ----------
+  let drag = null;
+  boardEl.addEventListener('pointerdown', e => {
+    const t = e.target.closest('.tile'); if (!t || finished) return;
+    drag = { idx: +t.dataset.idx, x: e.clientX, y: e.clientY, used: false };
+    boardEl.setPointerCapture(e.pointerId);
+  });
+  boardEl.addEventListener('pointermove', e => {
+    if (!drag || drag.used) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    const th = boardEl.clientWidth / size * 0.28;
+    if (Math.hypot(dx, dy) < th) return;
+    drag.used = true;
+    const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    const j = partnerInDir(drag.idx, d);
+    if (j < 0) { shake(drag.idx); return; }
+    tryMerge(drag.idx, j);
+  });
+  boardEl.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const i = drag.idx, swiped = drag.used; drag = null;
+    if (swiped || finished) return;
+    if (selected === -1) { selected = i; render(); return; }
+    if (selected === i) { selected = -1; render(); return; }
+    const a = selected;
+    if (partnerDirection(a, i) === -1) { selected = i; render(); setHint('Choisis une tuile alignée avec la première.'); return; }
+    tryMerge(a, i);
+    if (selected !== -1) { selected = -1; render(); }
+  });
+  boardEl.addEventListener('pointercancel', () => drag = null);
+
+  // ---------- Wiring ----------
+  $('undoBtn').onclick = undo;
+  $('resetBtn').onclick = reset;
+  $('newBtn').onclick = startFree;
+  $('helpBtn').onclick = () => $('helpDlg').showModal();
+  $('helpOk').onclick = () => { $('helpDlg').close(); store.seenHelp = true; save(); };
+  $('winOk').onclick = () => $('winDlg').close();
+  $('shareBtn').onclick = share;
+  function setTab(m) {
+    $('tabDaily').classList.toggle('on', m === 'daily');
+    $('tabFree').classList.toggle('on', m === 'free');
+    $('newBtn').hidden = m !== 'free';
+    $('sizes').hidden = m !== 'free';
+    m === 'daily' ? startDaily() : startFree();
+  }
+  $('tabDaily').onclick = () => setTab('daily');
+  $('tabFree').onclick = () => setTab('free');
+  document.querySelectorAll('#sizes button').forEach(b => {
+    b.classList.toggle('on', +b.dataset.size === store.size);
+    b.onclick = () => {
+      store.size = +b.dataset.size; save();
+      document.querySelectorAll('#sizes button').forEach(x => x.classList.toggle('on', x === b));
+      startFree();
+    };
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  });
+  window.addEventListener('resize', () => render(true));
+
+  setTab('daily');
+  if (!store.seenHelp) setTimeout(() => $('helpDlg').showModal(), 300);
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.__somma = { get grid() { return grid; }, get target() { return target; }, tryMerge, partnerInDir, generate };
+})();
+</script>
+</body>
+</html>
