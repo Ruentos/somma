@@ -25,7 +25,7 @@
     font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     display: flex; flex-direction: column; align-items: center;
     padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
-    overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   button { font: inherit; color: inherit; cursor: pointer; }
   [hidden] { display: none !important; }
@@ -56,6 +56,7 @@
     transition: left .16s ease, top .16s ease, transform .16s ease, background-color .2s;
     box-shadow: 0 3px 0 rgba(20,48,42,.18);
   }
+  .tile.target { outline: 4px solid var(--ink); outline-offset: -4px; transform: scale(1.04); }
   .tile.sel { transform: scale(1.08); outline: 3px solid var(--ink); outline-offset: -3px; }
   .tile.hint { animation: glow 1s ease 2; }
   .tile.pop { animation: pop .22s ease; }
@@ -350,7 +351,8 @@
   function hasMove() {
     return grid.some((c, i) => c && neighbours(i, size).some(j => grid[j] && grid[j].v === c.v));
   }
-  function merge(a, b) {
+  // dropped: the tile was dragged by hand and already sits on its partner, so no slide.
+  function merge(a, b, dropped) {
     if (finished || a === b || !grid[a] || !grid[b]) return false;
     if (!isNeighbour(a, b)) { shake(a); say('Les tuiles doivent se toucher par un côté.', true); return false; }
     if (grid[a].v !== grid[b].v) {
@@ -362,7 +364,7 @@
     history.push(grid.map(c => c && { ...c }));
     const src = grid[a], dst = grid[b], el = tiles.get(src.id), g = geom(b);
     el.style.zIndex = 2;
-    Object.assign(el.style, { left: g.left + '%', top: g.top + '%' });
+    if (!dropped) Object.assign(el.style, { left: g.left + '%', top: g.top + '%' });
     grid[b] = { v: src.v + dst.v, id: dst.id }; grid[a] = null;
     selected = -1; moves++;
     setTimeout(() => {
@@ -373,7 +375,7 @@
       if (grid.filter(Boolean).length === 1) win();
       else if (!hasMove()) say('Plus aucune paire voisine. Annule ou repars.', true);
       else say(' ');
-    }, 150);
+    }, dropped ? 0 : 150);
     return true;
   }
   function undo() {
@@ -445,32 +447,84 @@
   function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1800); }
 
   // ---------- Input ----------
+  // Press and drag: the tile follows the finger and merges when dropped on an identical
+  // neighbour. A short flick toward a neighbour also works. A tap selects, a second tap merges.
   let drag = null;
-  const board = $('board');
+  const board = $('board'), inner = $('inner');
+  function cellAt(x, y) {
+    const r = inner.getBoundingClientRect();
+    const px = (x - r.left) / r.width * 100, py = (y - r.top) / r.height * 100;
+    if (px < 0 || py < 0 || px >= 100 || py >= 100) return -1;
+    const step = geom(1).left || 100;
+    return Math.min(size - 1, Math.floor(py / step)) * size + Math.min(size - 1, Math.floor(px / step));
+  }
+  function dropTarget(e) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    let b = cellAt(e.clientX, e.clientY);
+    if (b === drag.idx || b < 0 || !isNeighbour(drag.idx, b)) {
+      if (Math.hypot(dx, dy) < inner.clientWidth / size * 0.3) return b === drag.idx ? -1 : b;
+      const [mx, my] = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+      const x = drag.idx % size + mx, y = ((drag.idx / size) | 0) + my;
+      b = x < 0 || y < 0 || x >= size || y >= size ? -1 : y * size + x;
+    }
+    return b;
+  }
+  const canDrop = b => b >= 0 && grid[b] && grid[drag.idx] && isNeighbour(drag.idx, b) && grid[b].v === grid[drag.idx].v;
+  function mark(b) {
+    for (const el of tiles.values()) el.classList.remove('target');
+    if (b >= 0 && canDrop(b)) tiles.get(grid[b].id).classList.add('target');
+  }
   board.addEventListener('pointerdown', e => {
-    const t = e.target.closest('.tile'); if (!t || finished) return;
-    drag = { idx: +t.dataset.idx, x: e.clientX, y: e.clientY, used: false };
+    const t = e.target.closest('.tile'); if (!t || finished || drag) return;
+    e.preventDefault();
+    drag = { idx: +t.dataset.idx, x: e.clientX, y: e.clientY, el: t, moving: false };
     board.setPointerCapture(e.pointerId);
   });
   board.addEventListener('pointermove', e => {
-    if (!drag || drag.used) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.hypot(dx, dy) < board.clientWidth / size * 0.3) return;
-    drag.used = true;
-    const [mx, my] = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
-    const x = drag.idx % size + mx, y = ((drag.idx / size) | 0) + my;
-    if (x < 0 || y < 0 || x >= size || y >= size || !grid[y * size + x]) { shake(drag.idx); return; }
-    merge(drag.idx, y * size + x);
-  });
-  board.addEventListener('pointerup', () => {
     if (!drag) return;
-    const i = drag.idx, swiped = drag.used; drag = null;
-    if (swiped || finished) return;
-    if (selected === -1 || selected === i) { selected = selected === i ? -1 : i; render(); return; }
-    const a = selected;
-    if (!merge(a, i)) { selected = i; render(); }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moving && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moving) {
+      drag.moving = true; selected = -1;
+      drag.el.classList.remove('sel');
+      drag.el.style.transition = 'none'; drag.el.style.zIndex = 3;
+    }
+    drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+    mark(dropTarget(e));
   });
-  board.addEventListener('pointercancel', () => drag = null);
+  board.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag, a = d.idx;
+    if (!d.moving) {
+      drag = null;
+      if (finished) return;
+      if (selected === -1 || selected === a) { selected = selected === a ? -1 : a; render(); return; }
+      const first = selected;
+      if (!merge(first, a)) { selected = a; render(); }
+      return;
+    }
+    const b = dropTarget(e);
+    mark(-1);
+    if (canDrop(b)) {
+      // Finish the move visually on top of the partner, then merge in place.
+      const ga = geom(a), gb = geom(b), w = inner.clientWidth / 100;
+      d.el.style.transition = 'transform .1s ease';
+      d.el.style.transform = `translate(${(gb.left - ga.left) * w}px, ${(gb.top - ga.top) * w}px)`;
+      setTimeout(() => { drag = null; merge(a, b, true); }, 100);
+      return;
+    }
+    drag = null;
+    d.el.style.transition = ''; d.el.style.transform = ''; d.el.style.zIndex = '';
+    if (b >= 0 && grid[b] && b !== a) merge(a, b);  // explains why it was refused
+    else shake(a);
+  });
+  board.addEventListener('pointercancel', () => {
+    if (!drag) return;
+    Object.assign(drag.el.style, { transition: '', transform: '', zIndex: '' });
+    mark(-1); drag = null;
+  });
+  // iOS Safari can still try to scroll the page during a drag.
+  board.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
   // ---------- Wiring ----------
   $('undoBtn').onclick = undo;
